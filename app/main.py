@@ -43,6 +43,75 @@ class AlertStatusUpdate(BaseModel):
 @app.on_event("startup")
 def startup_event():
     initialize_database()
+    _seed_demo_data_if_empty()
+
+
+def _seed_demo_data_if_empty():
+    """Seed initial sample data if deploying to a new environment with an empty DB."""
+    summary = get_dashboard_summary()
+    if summary.get("total_alerts", 0) == 0:
+        import random
+        from datetime import datetime, timedelta
+        from app.detector import IntrusionDetector
+        from app.database import (
+            insert_alert, insert_packet, update_device,
+            log_system_event, increment_packets_examined
+        )
+
+        detector = IntrusionDetector(local_ip="10.170.84.189")
+        log_system_event("STARTUP", "INFO", "SOC Sentinel Intrusion Detection System initialized")
+        log_system_event("NETWORK", "INFO", "Passive monitor attached to primary interface")
+        log_system_event("DETECTION", "WARNING", "High frequency SYN threshold reached from 192.168.1.60")
+
+        devices = [
+            ("192.168.1.1", "00:11:22:33:44:55", "gateway.local"),
+            ("192.168.1.50", "AA:BB:CC:DD:EE:01", "workstation-analyst"),
+            ("192.168.1.60", "AA:BB:CC:DD:EE:02", "iot-camera-front"),
+            ("192.168.1.70", "AA:BB:CC:DD:EE:03", "unknown-client"),
+            ("10.170.84.189", "AA:BB:CC:DD:EE:FF", "soc-sentinel-core"),
+        ]
+        for ip, mac, host in devices:
+            update_device(ip, mac, host)
+
+        # Port scan detection alerts
+        for port in range(1000, 1015):
+            packet = {
+                "src_ip": "192.168.1.50", "dst_ip": "10.170.84.189", "protocol": "TCP",
+                "src_port": 50000, "dst_port": port, "tcp_flags": "S", "packet_length": 60
+            }
+            for alert in detector.analyze_packet(packet):
+                insert_alert(alert)
+
+        # Repeated SYN detection alerts
+        for _ in range(30):
+            packet = {
+                "src_ip": "192.168.1.60", "dst_ip": "10.170.84.189", "protocol": "TCP",
+                "src_port": 50000, "dst_port": 80, "tcp_flags": "S", "packet_length": 60
+            }
+            for alert in detector.analyze_packet(packet):
+                insert_alert(alert)
+
+        # Unusual service alert
+        unusual = {
+            "src_ip": "192.168.1.70", "dst_ip": "10.170.84.189", "protocol": "TCP",
+            "src_port": 50000, "dst_port": 4444, "tcp_flags": "S", "packet_length": 60
+        }
+        for alert in detector.analyze_packet(unusual):
+            insert_alert(alert)
+
+        # Initial sample packets
+        protocols = [("TCP", 80, "PA"), ("TCP", 443, "A"), ("UDP", 53, "-"), ("TCP", 22, "S"), ("ICMP", "-", "-")]
+        now = datetime.now()
+        for i in range(50):
+            t = (now - timedelta(seconds=i * 12)).strftime("%Y-%m-%d %H:%M:%S")
+            proto, dst_p, flags = random.choice(protocols)
+            src_ip = random.choice(["192.168.1.50", "192.168.1.60", "192.168.1.70", "192.168.1.1"])
+            insert_packet({
+                "timestamp": t, "src_ip": src_ip, "dst_ip": "10.170.84.189",
+                "protocol": proto, "src_port": random.randint(40000, 65000),
+                "dst_port": dst_p, "tcp_flags": flags, "packet_length": random.randint(54, 1500)
+            })
+            increment_packets_examined()
 
 
 app.mount(

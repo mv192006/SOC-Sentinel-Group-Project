@@ -111,12 +111,29 @@ does not include the developer's captured traffic or historical database.
     ├── requirements.txt
     └── README.md
 
-### 9. Important notes
+### 9. Deploying to Render
+
+This project is pre-configured for one-click deployment on [Render](https://render.com).
+
+1. Log in to [Render Dashboard](https://dashboard.render.com).
+2. Click **New +** → **Web Service**.
+3. Select your repository: `mv192006/SOC-Sentinel-Group-Project`.
+4. Configure the following settings:
+   - **Name**: `soc-sentinel`
+   - **Environment**: `Python`
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Plan**: `Free`
+5. Click **Create Web Service**.
+
+Alternatively, Render will automatically pick up the included `render.yaml` Blueprint specification.
+
+### 10. Important notes
 
 - Use only networks and devices you are authorized to monitor.
 - SOC Sentinel is designed for passive monitoring; it does not automatically
   block network traffic.
 - Interface names differ between computers. Configure the correct interface
   before starting packet capture.
-- Keep the dashboard bound to 127.0.0.1 unless you intentionally configure
+- Keep the dashboard bound to 127.0.0.1 locally unless you intentionally configure
   and secure remote access.
